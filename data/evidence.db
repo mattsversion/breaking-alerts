@@ -1,0 +1,5 @@
+{"pair":"de788a01fa0b5af1bb30cd78baf5f8a90a9a3b8030c76dd30290d75c0bdc0625|3088dd97e7ea82cfa99a53b9765343f47bb538448a21f0e9713ee1d7de97d902","cluster_id":"de788a01fa0b5af1bb30cd78baf5f8a90a9a3b8030c76dd30290d75c0bdc0625","ingested_id":"3088dd97e7ea82cfa99a53b9765343f47bb538448a21f0e9713ee1d7de97d902","url":"https://www.nytimes.com/2025/09/17/us/john-h-luckadoo-dead.html","tier":1,"is_official":0,"dKey":"nytimes.com","demo":false,"_id":"fM2uYn0m44X5uIae"}
+{"$$indexCreated":{"fieldName":"cluster_id","unique":false,"sparse":false}}
+{"$$indexCreated":{"fieldName":"ingested_id","unique":false,"sparse":false}}
+{"$$indexCreated":{"fieldName":"pair","unique":true,"sparse":false}}
+{"$$indexCreated":{"fieldName":"dKey","unique":false,"sparse":false}}

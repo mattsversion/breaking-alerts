@@ -1,0 +1,19 @@
+port: 3000
+
+cadence:
+  tier1: 8       # seconds
+  tier2: 25
+  tier3: 60
+
+threshold:
+  minScore: 0.75
+  windowHours: 8
+
+feeds:
+  # Tier-1 wires & majors (fastest)
+  - { name: "AP Top", url: "https://apnews.com/hub/ap-top-news?output=rss", tier: 1 }
+  - { name: "Reuters Top", url: "https://www.reuters.com/rssFeed/topNews", tier: 1 }
+  - { name: "BBC News", url: "http://feeds.bbci.co.uk/news/rss.xml", tier: 1 }
+  - { name: "NYT Home", url: "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml", tier: 1 }
+
+  # Add more (tier2/tier3) as you like

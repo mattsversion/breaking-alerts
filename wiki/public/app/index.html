@@ -1,0 +1,155 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Breaking Alerts Wiki</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="/wiki/app/styles.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Breaking Alerts Wiki</h1>
+    <div class="tools">
+      <input id="search" placeholder="Search…">
+      <select id="sort">
+        <option value="updated">Recently updated</option>
+        <option value="alpha">A → Z</option>
+      </select>
+      <button id="setToken">Set Admin Token</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="list" class="grid"></div>
+  </main>
+
+  <dialog id="editor">
+    <form method="dialog" class="modal">
+      <div class="modal-head">
+        <h3 id="editTitle">Edit</h3>
+        <button id="closeModal" value="close" class="ghost">✕</button>
+      </div>
+      <textarea id="md" rows="18" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="saveBtn" class="primary">Save</button>
+        <button id="deleteBtn" class="danger" type="button">Delete</button>
+      </div>
+      <p id="msg" class="msg"></p>
+    </form>
+  </dialog>
+
+  <script>
+    const listEl = document.getElementById('list');
+    const searchEl = document.getElementById('search');
+    const sortEl = document.getElementById('sort');
+    const editor = document.getElementById('editor');
+    const mdEl = document.getElementById('md');
+    const msgEl = document.getElementById('msg');
+    const titleEl = document.getElementById('editTitle');
+    const saveBtn = document.getElementById('saveBtn');
+    const delBtn = document.getElementById('deleteBtn');
+    const setTokBtn = document.getElementById('setToken');
+
+    let ADMIN_TOKEN = localStorage.getItem('ADMIN_TOKEN') || '';
+    let PAGES = [];
+    let currentSlug = '';
+
+    setTokBtn.onclick = () => {
+      const t = prompt('Enter admin token:');
+      if (t !== null) {
+        ADMIN_TOKEN = t.trim();
+        localStorage.setItem('ADMIN_TOKEN', ADMIN_TOKEN);
+        alert('Saved.');
+      }
+    };
+
+    function cardHTML(p) {
+      const viewUrl = `/wiki/${p.slug}.html`;
+      const updated = new Date(p.updatedAt).toLocaleString();
+      return `
+        <article class="card">
+          <div class="card-head">
+            <h3>${p.title}</h3>
+            <time>${updated}</time>
+          </div>
+          <div class="row">
+            <a class="ghost" href="${viewUrl}" target="_blank">Open</a>
+            <button class="ghost" data-act="edit" data-slug="${p.slug}">Edit</button>
+            <button class="danger ghost" data-act="delete" data-slug="${p.slug}">Remove</button>
+          </div>
+        </article>
+      `;
+    }
+
+    async function loadList() {
+      const res = await fetch('/wiki/api/list');
+      const { items } = await res.json();
+      PAGES = items || [];
+      render();
+    }
+
+    function render() {
+      const q = (searchEl.value || '').toLowerCase();
+      let items = PAGES.filter(p => p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q));
+      if (sortEl.value === 'alpha') items.sort((a,b)=>a.title.localeCompare(b.title));
+      else items.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+      listEl.innerHTML = items.map(cardHTML).join('');
+    }
+
+    searchEl.oninput = render;
+    sortEl.onchange = render;
+
+    listEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const slug = btn.dataset.slug;
+      const act = btn.dataset.act;
+
+      if (act === 'edit') {
+        currentSlug = slug;
+        titleEl.textContent = `Edit: ${slug}`;
+        const res = await fetch(`/wiki/api/raw/${slug}`);
+        if (!res.ok) { alert('Unable to fetch markdown'); return; }
+        mdEl.value = await res.text();
+        msgEl.textContent = '';
+        editor.showModal();
+      }
+
+      if (act === 'delete') {
+        if (!ADMIN_TOKEN) return alert('Set admin token first.');
+        if (!confirm('Delete this page?')) return;
+        const res = await fetch(`/wiki/api/page/${slug}?token=${encodeURIComponent(ADMIN_TOKEN)}`, { method: 'DELETE' });
+        if (!res.ok) { alert('Delete failed'); return; }
+        await loadList();
+      }
+    });
+
+    document.getElementById('closeModal').onclick = () => editor.close();
+
+    saveBtn.onclick = async (ev) => {
+      ev.preventDefault();
+      if (!ADMIN_TOKEN) return alert('Set admin token first.');
+      msgEl.textContent = 'Saving…';
+      const res = await fetch(`/wiki/api/raw/${currentSlug}`, {
+        method: 'POST',
+        headers: { 'Content-Type':'application/json', 'x-admin-token': ADMIN_TOKEN },
+        body: JSON.stringify({ content: mdEl.value })
+      });
+      if (!res.ok) { msgEl.textContent = 'Save failed'; return; }
+      msgEl.textContent = 'Saved!';
+      await loadList();
+    };
+
+    delBtn.onclick = async () => {
+      if (!ADMIN_TOKEN) return alert('Set admin token first.');
+      if (!confirm('Delete this page?')) return;
+      const res = await fetch(`/wiki/api/page/${currentSlug}?token=${encodeURIComponent(ADMIN_TOKEN)}`, { method:'DELETE' });
+      if (!res.ok) { msgEl.textContent = 'Delete failed'; return; }
+      editor.close();
+      await loadList();
+    };
+
+    loadList();
+  </script>
+</body>
+</html>

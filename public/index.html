@@ -1,0 +1,259 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Breaking Alerts</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101621" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="manifest" href="/manifest.json" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+
+</head>
+<body>
+  <header class="app-header">
+    <h1>Breaking Alerts</h1>
+    <nav>
+      <a href="/wiki/app/">Wiki</a>
+      <button id="notifBtn" class="btn ghost" hidden>Enable notifications</button>
+      <span id="status" aria-live="polite" class="status">connecting…</span>
+    </nav>
+  </header>
+
+  <!-- Toasts -->
+  <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Keyword toolbar -->
+  <section class="kwbar">
+    <div class="kwrow">
+      <input id="kwInput" inputmode="text" autocomplete="off"
+             placeholder="Add keyword (e.g., ‘Beyoncé’, ‘shooting’, ‘Miami’)" />
+      <button id="kwAdd" class="btn">Add</button>
+      <button id="kwClear" class="btn ghost">Clear</button>
+    </div>
+
+    <!-- chips become horizontal-scroll on mobile -->
+    <div id="kwChips" class="chips chips-scroll" role="list"></div>
+
+    <div id="kwSuggestWrap" class="sugg-row">
+      <div class="muted">Suggested:</div>
+      <div id="kwSuggest" class="chips chips-scroll"></div>
+    </div>
+  </section>
+
+  <main id="content">
+    <div id="events"></div>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const eventsEl = document.getElementById('events');
+    const toastContainer = document.getElementById('toastContainer');
+    const notifBtn = document.getElementById('notifBtn');
+
+    // --- Service Worker (background notifications while site is open/in background)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(()=>{});
+    }
+
+    // --- Notifications
+    function notificationsGranted() {
+      return ("Notification" in window) && Notification.permission === "granted";
+    }
+    async function requestNotifications() {
+      if (!("Notification" in window)) return false;
+      if (Notification.permission === "granted") return true;
+      const p = await Notification.requestPermission();
+      return p === "granted";
+    }
+    function updateNotifButton() {
+      notifBtn.hidden = notificationsGranted();
+    }
+    notifBtn.addEventListener('click', async () => {
+      const ok = await requestNotifications();
+      updateNotifButton();
+      if (!ok) {
+        showToast('suspected', 'Notifications blocked', 'You can enable them in your browser settings.', null);
+      } else {
+        showToast('confirmed', 'Notifications enabled', 'You will get alerts even in background.', null);
+      }
+    });
+
+    function showToast(kind, title, body, href) {
+      const t = document.createElement('div');
+      t.className = `toast ${kind}`;
+      t.innerHTML = `
+        <div class="t-head">
+          <strong>${title}</strong>
+          <button class="t-x" aria-label="Dismiss">×</button>
+        </div>
+        <div class="t-body">${body}</div>
+        ${href ? `<a class="t-link" href="${href}" target="_blank" rel="noopener">Open</a>` : ``}
+      `;
+      toastContainer.appendChild(t);
+      const dismiss = () => t.remove();
+      t.querySelector('.t-x').onclick = dismiss;
+      // Respect reduced motion users with longer timeout, otherwise normal
+      const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 9000 : 7000;
+      setTimeout(dismiss, ms);
+    }
+
+    function showBrowserNotification(kind, title, body, href) {
+      if (!notificationsGranted()) return;
+      const icon = kind === 'confirmed' ? '/icons/confirmed.png'
+                : kind === 'suspected' ? '/icons/suspected.png'
+                : '/icons/wiki.png';
+      const n = new Notification(title, { body, icon });
+      n.onclick = () => { if (href) window.open(href, "_blank"); n.close(); };
+      // Ask SW to mirror (useful if tab backgrounded)
+      if (navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({ kind, title, body, href });
+      }
+    }
+
+    // --- Keywords
+    const kwInput = document.getElementById('kwInput');
+    const kwAddBtn = document.getElementById('kwAdd');
+    const kwClearBtn = document.getElementById('kwClear');
+    const kwChips = document.getElementById('kwChips');
+    const kwSuggest = document.getElementById('kwSuggest');
+
+    const cardById = new Map();
+    const eventCache = new Map();
+    const notifiedVersion = new Map(); // clusterId -> version string
+    let KEYWORDS = [];
+
+    function hostFrom(u){ try{ return new URL(u).host }catch{ return u } }
+    function versionFromCluster(e) {
+      const s = e.status || '';
+      const sc = Math.round((Number(e.score)||0) * 100) / 100;
+      const n = new Set((e.sources||[]).map(hostFrom)).size;
+      return `${s}|${sc}|${n}`;
+    }
+
+    function renderChips() {
+      kwChips.innerHTML = KEYWORDS.map(k =>
+        `<span class="chip" role="listitem">${k}<button class="x" data-k="${k}" title="remove">×</button></span>`
+      ).join('');
+    }
+    kwChips.onclick = async (e) => {
+      const btn = e.target.closest('button.x');
+      if (!btn) return;
+      await fetch('/api/keywords/' + encodeURIComponent(btn.dataset.k), { method: 'DELETE' });
+      await loadKeywords();
+    };
+
+    async function loadKeywords() {
+      const res = await fetch('/api/keywords');
+      const data = await res.json().catch(()=>({keywords:[]}));
+      KEYWORDS = (data.keywords || []).map(s => s.toLowerCase());
+      renderChips();
+      refilterAll();
+    }
+    async function loadSuggestions() {
+      const res = await fetch('/api/keyword-suggestions');
+      const { suggestions = [] } = await res.json().catch(()=>({suggestions:[]}));
+      kwSuggest.innerHTML = suggestions.map(s => `<button class="chip ghost" data-s="${s}">${s}</button>`).join('');
+    }
+    kwSuggest.onclick = async (e) => {
+      const b = e.target.closest('button[data-s]');
+      if (!b) return;
+      const term = b.dataset.s;
+      await fetch('/api/keywords', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ term }) });
+      await loadKeywords();
+    };
+
+    kwAddBtn.onclick = async () => {
+      const term = kwInput.value.trim();
+      if (!term) return;
+      await fetch('/api/keywords', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ term }) });
+      kwInput.value = '';
+      await loadKeywords();
+    };
+    kwInput.addEventListener('keydown', (e)=>{ if (e.key === 'Enter') kwAddBtn.click(); });
+
+    kwClearBtn.onclick = async () => {
+      const current = [...KEYWORDS];
+      await Promise.all(current.map(k => fetch('/api/keywords/' + encodeURIComponent(k), { method:'DELETE' })));
+      await loadKeywords();
+    };
+
+    function matchesKeywords(e) {
+      if (!KEYWORDS.length) return true;
+      const hay = [e.person||'', e.title||'', ...(e.sources||[])].join(' ').toLowerCase();
+      return KEYWORDS.some(k => hay.includes(k));
+    }
+
+    // --- Cards
+    function cardHTML(e) {
+      const srcs = (e.sources || []).map(s => `<a href="${s}" target="_blank" rel="noopener">source</a>`).join(' · ');
+      return `
+        <div class="head">
+          <span class="badge">${(e.status || 'suspected').toUpperCase()}</span>
+          <span class="score">score ${Number(e.score || 0).toFixed(2)}</span>
+        </div>
+        <h3>${e.person || 'Unknown person'}</h3>
+        <p>${e.title || ''}</p>
+        <p class="meta">Seen: ${e.first_seen || ''}</p>
+        <p class="sources">${srcs}</p>
+      `;
+    }
+    function upsertCard(e) {
+      let el = cardById.get(e.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.id = `card-${e.id}`;
+        el.className = 'card';
+        cardById.set(e.id, el);
+        eventsEl.prepend(el);
+      }
+      el.className = `card ${e.status || 'suspected'}`;
+      el.innerHTML = cardHTML(e);
+      el.style.display = matchesKeywords(e) ? '' : 'none';
+    }
+    function refilterAll() {
+      for (const e of eventCache.values()) {
+        const el = cardById.get(e.id);
+        if (el) el.style.display = matchesKeywords(e) ? '' : 'none';
+      }
+    }
+
+    // --- SSE
+    function connect() {
+      const es = new EventSource('/api/events/stream');
+      es.onopen = () => statusEl.textContent = 'live';
+      es.onerror = () => { statusEl.textContent = 'reconnecting…'; es.close(); setTimeout(connect, 1500); };
+      es.onmessage = async (msg) => {
+        const payload = JSON.parse(msg.data || "{}");
+        if (payload.type === "cluster" && payload.event) {
+          const e = payload.event;
+          eventCache.set(e.id, e);
+          upsertCard(e);
+
+          const ver = versionFromCluster(e);
+          if (notifiedVersion.get(e.id) !== ver) {
+            notifiedVersion.set(e.id, ver);
+            const kind = e.status === 'confirmed' ? 'confirmed' : 'suspected';
+            const title = kind === 'confirmed' ? 'Confirmed alert' : 'Suspected alert';
+            const body = `${e.person || 'Unknown'} — ${e.title || ''}`;
+            showToast(kind, title, body, null);
+            if (notificationsGranted()) showBrowserNotification(kind, title, body, null);
+          }
+        } else if (payload.type === "wiki") {
+          const link = `/wiki/${encodeURIComponent(payload.slug)}.html`;
+          showToast('wiki', 'Wiki updated', payload.title || payload.slug, link);
+          if (notificationsGranted()) showBrowserNotification('wiki', 'Wiki updated', payload.title || payload.slug, location.origin + link);
+        }
+      };
+    }
+
+    (async function init(){
+      updateNotifButton();
+      await loadKeywords();
+      await loadSuggestions();
+      connect();
+    })();
+  </script>
+</body>
+</html>

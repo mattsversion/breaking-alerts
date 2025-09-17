@@ -1,0 +1,172 @@
+/* Global */
+:root {
+  --bg: #0b0f14;
+  --panel: #121a27;
+  --panel-2: #0e1520;
+  --border: #233047;
+  --muted: #9fb0c5;
+  --link: #86b7ff;
+  --text: #eef2f7;
+  --chip: #121a27;
+
+  --toast-bg: #101621;
+  --toast-border: #223047;
+  --toast-sus: #7a5b1e;
+  --toast-conf: #1e7a46;
+  --toast-wiki: #2a5aa0;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  /* improve legibility on OLED and mobile */
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Header */
+.app-header {
+  position: sticky;
+  top: 0;
+  padding-top: env(safe-area-inset-top);
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #101621;
+  border-bottom: 1px solid #1e2633;
+}
+.app-header h1 {
+  margin: 0;
+  font-weight: 700;
+  font-size: clamp(16px, 2.2vw, 22px);
+}
+.app-header nav {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.status { opacity: 0.85; font-size: 12px; }
+a { color: var(--link); text-decoration: none; }
+
+.btn {
+  font: inherit;
+  border-radius: 8px;
+  padding: 8px 10px;           /* min 44px tap height with line-height */
+  line-height: 1.2;
+  border: 1px solid var(--border);
+  background: #0f1723;
+  color: var(--text);
+  cursor: pointer;
+}
+.btn.ghost {
+  background: transparent;
+  color: var(--text);
+}
+
+/* Toasts */
+#toastContainer {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 9999;
+}
+.toast {
+  width: min(420px, 92vw);
+  background: var(--toast-bg);
+  border: 1px solid var(--toast-border);
+  border-left: 6px solid var(--muted);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+}
+.toast.suspected { border-left-color: var(--toast-sus); }
+.toast.confirmed { border-left-color: var(--toast-conf); }
+.toast.wiki { border-left-color: var(--toast-wiki); }
+.t-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.t-head strong { font-weight: 700; }
+.t-x { background: transparent; color: var(--muted); border: none; font-size: 18px; cursor: pointer; }
+.t-body { color: var(--text); word-wrap: break-word; }
+.t-link { display:inline-block; margin-top:6px; }
+
+/* Keyword toolbar */
+.kwbar {
+  padding: 12px 16px;
+  border-bottom: 1px solid #1e2633;
+  background: var(--panel-2);
+  font: inherit;
+}
+.kwrow { display:flex; gap:8px; margin-bottom:8px; }
+.kwrow input {
+  flex:1;
+  background:#0f1723;
+  border:1px solid var(--border);
+  color:#ffffff;
+  padding:12px 12px;        /* ≥16px font to prevent iOS zoom */
+  border-radius:8px;
+  font-size: 16px;
+  line-height: 1.2;
+  outline: none;
+}
+.kwrow input::placeholder { color:#d9e2efcc; }
+.kwrow .btn { white-space: nowrap; }
+
+/* Chips */
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.chip {
+  display:inline-flex; align-items:center; gap:6px;
+  background:var(--chip);
+  border:1px solid var(--border);
+  border-radius:999px;
+  padding:6px 10px;
+  color:var(--text); font: inherit;
+  white-space: nowrap;
+}
+.chip .x { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:14px; }
+
+.sugg-row { display:flex; align-items:center; gap:8px; margin-top:6px; }
+.muted { color:var(--muted); font-size:12px; }
+
+/* Content / Cards */
+main { padding: 16px; }
+.card {
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:12px;
+  margin-bottom:12px;
+  background:var(--panel);
+}
+.card .head { display:flex; justify-content:space-between; align-items:center; gap: 8px; }
+.badge { padding:2px 8px; border-radius:99px; background:#2a3750; font-size:12px; }
+.card.confirmed .badge { background:#1e7a46; }
+.card.suspected .badge { background:#7a5b1e; }
+.card.retracted .badge { background:#7a1e2a; }
+.card h3 { margin: 8px 0 6px; font-size: clamp(16px, 2.2vw, 20px); }
+.card p { margin: 4px 0; word-wrap: break-word; }
+.sources a { margin-right:6px; }
+
+/* Mobile tweaks */
+@media (max-width: 640px) {
+  .app-header nav { gap: 8px; }
+  main { padding: 12px; }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
